@@ -154,6 +154,26 @@ function FlyToController({ flyTarget }) {
       return;
     }
     prevToken.current = flyTarget.token;
+
+    if (
+      flyTarget.bounds &&
+      Array.isArray(flyTarget.bounds) &&
+      flyTarget.bounds.length === 2
+    ) {
+      const b = L.latLngBounds(flyTarget.bounds);
+      if (b.isValid()) {
+        map.flyToBounds(b, {
+          padding: [28, 28],
+          maxZoom: CONFIG.maxZoom,
+          duration: 0.85,
+        });
+      }
+      return;
+    }
+
+    if (flyTarget.lat == null || flyTarget.lng == null) {
+      return;
+    }
     const z =
       flyTarget.zoom !== undefined && flyTarget.zoom !== null
         ? flyTarget.zoom

@@ -11,8 +11,8 @@ export const DEFAULT_WMS_ROOT = "http://34.159.121.88:8080/geoserver/ne/wms";
 export const STORAGE_DRAWER = "chodak_webgis_drawer_open";
 
 /**
- * Полигоны / тематические слои (переключение WMS layer=…).
- * Добавьте свои слои в GeoServer и укажите workspace:layerName.
+ * Полигоны WMS. Охват при смене слоя берётся из GetCapabilities (LatLonBoundingBox).
+ * Опционально view — запасной центр/zoom, если Capabilities недоступны или нет bbox.
  */
 export const POLYGON_LAYERS = [
   {
@@ -31,11 +31,11 @@ export const POLYGON_LAYERS = [
     layerName: "ne:Jumashoy shp",
   },
   {
-    id: "master3",
-    label: "Master Plan (3)",
-    description: "Master plan 3",
+    id: "aqchakol",
+    label: "Aqchako`l",
+    description: "Aqchako`l master plan",
     wmsUrl: DEFAULT_WMS_ROOT,
-    layerName: "ne:mater_plan_3",
+    layerName: "ne:Aqchakol",
   },
   {
     id: "master4",
@@ -87,6 +87,13 @@ export const POLYGON_LAYERS = [
     layerName: "ne:mater_plan_10",
   },
 ];
+
+/** Запасной переход по точке, если нет bbox из Capabilities. */
+export function getPolygonFlyTarget(layer) {
+  const center = layer?.view?.center ?? CONFIG.center;
+  const zoom = layer?.view?.zoom ?? CONFIG.zoom;
+  return { lat: center[0], lng: center[1], zoom };
+}
 
 export const BASE_LAYERS = {
   osm: {

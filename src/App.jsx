@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CONFIG, STORAGE_DRAWER, POLYGON_LAYERS } from "./config.js";
+import { CONFIG, STORAGE_DRAWER, POLYGON_LAYERS, getPolygonFlyTarget } from "./config.js";
 import { parseCoordInput, buildLegendUrl } from "./utils/coords.js";
+import { fetchWmsLayerLatLonBBox } from "./utils/wmsLayerExtent.js";
 import { ChodakMap } from "./components/ChodakMap.jsx";
 
 const BASE_OPTIONS = [
@@ -56,6 +57,7 @@ export default function App() {
   const [serviceVariant, setServiceVariant] = useState("ok");
   const [markerPosition, setMarkerPosition] = useState(null);
   const [flyTarget, setFlyTarget] = useState(null);
+  const flyTokenRef = useRef(0);
   const [locating, setLocating] = useState(false);
   const [legendHintVisible, setLegendHintVisible] = useState(true);
   const [legendImageVisible, setLegendImageVisible] = useState(false);
@@ -119,13 +121,64 @@ export default function App() {
   }, [closeDrawer]);
 
   const requestFly = useCallback((lat, lng, zoom) => {
+    flyTokenRef.current += 1;
     setFlyTarget({
       lat,
       lng,
       zoom,
-      token: Date.now(),
+      token: flyTokenRef.current,
     });
   }, []);
+
+  const requestFitBounds = useCallback((southWest, northEast) => {
+    flyTokenRef.current += 1;
+    setFlyTarget({
+      bounds: [southWest, northEast],
+      token: flyTokenRef.current,
+    });
+  }, []);
+
+  const polygonExtentAbortRef = useRef(null);
+
+  const handlePolygonSelectChange = useCallback(
+    (e) => {
+      const newId = e.target.value;
+      setPolygonId(newId);
+      setLegendNonce((n) => n + 1);
+      setMarkerPosition(null);
+
+      const layer = POLYGON_LAYERS.find((p) => p.id === newId);
+      if (!layer) {
+        return;
+      }
+
+      polygonExtentAbortRef.current?.abort();
+      const ac = new AbortController();
+      polygonExtentAbortRef.current = ac;
+
+      void (async () => {
+        try {
+          const bbox = await fetchWmsLayerLatLonBBox(layer.wmsUrl, layer.layerName, {
+            signal: ac.signal,
+          });
+          if (ac.signal.aborted) {
+            return;
+          }
+          if (bbox) {
+            requestFitBounds([bbox.south, bbox.west], [bbox.north, bbox.east]);
+            return;
+          }
+        } catch {
+          if (ac.signal.aborted) {
+            return;
+          }
+        }
+        const { lat, lng, zoom } = getPolygonFlyTarget(layer);
+        requestFly(lat, lng, zoom);
+      })();
+    },
+    [requestFitBounds, requestFly]
+  );
 
   const goToCoord = useCallback(
     (lat, lng, withToast) => {
@@ -373,10 +426,7 @@ export default function App() {
               id="polygonSelect"
               className="map-ui__select"
               value={polygonId}
-              onChange={(e) => {
-                setPolygonId(e.target.value);
-                setLegendNonce((n) => n + 1);
-              }}
+              onChange={handlePolygonSelectChange}
             >
               {POLYGON_LAYERS.map((p) => (
                 <option key={p.id} value={p.id}>
